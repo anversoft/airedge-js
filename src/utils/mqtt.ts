@@ -15,8 +15,8 @@ export function buildV1PublishTopic(host: string, topic: string, deviceId: strin
  * @param topic Topic
  * @param deviceId ID del dispositivo
  */
-export function buildV1SubscribeTopic(topic: string, deviceId: string): string {
-  return `${deviceId}/${topic}`
+export function buildV1SubscribeTopic(topic: string, clientId: string): string {
+  return `${clientId}/${topic}`
 }
 
 /**

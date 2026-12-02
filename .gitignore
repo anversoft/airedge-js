@@ -135,3 +135,5 @@ coverage
 
 # Claude code
 .claude/
+
+nodered-flow.json

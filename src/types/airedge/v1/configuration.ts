@@ -1,11 +1,17 @@
 // ─── Tipi condivisi ──────────────────────────────────────────────────────────
 
+/**
+ * Informazioni relative alla garanzia del dispositivo.
+ */
 export interface V1Garanzia {
   Attiva: boolean
   Stato: boolean
   'Scadenza Garanzia': string // ISO 8601
 }
 
+/**
+ * Dati relativi all'alimentazione elettrica del dispositivo.
+ */
 export interface V1Alimentazione {
   Tensione: number
   Frequenza: number
@@ -13,6 +19,9 @@ export interface V1Alimentazione {
   'Potenza Nominale': number
 }
 
+/**
+ * Range di temperatura minima e massima registrati durante il funzionamento.
+ */
 export interface V1Temperature {
   Minima: number
   Massima: number
@@ -20,6 +29,9 @@ export interface V1Temperature {
 
 // ─── Targa Compressore ───────────────────────────────────────────────────────
 
+/**
+ * Dati della targa tecnica del compressore.
+ */
 export interface V1TargaCompressore {
   Fabbricante: string
   Modello: string
@@ -35,6 +47,9 @@ export interface V1TargaCompressore {
 
 // ─── Targa Essiccatore ───────────────────────────────────────────────────────
 
+/**
+ * Descrive il circuito del refrigerante dell'essiccatore.
+ */
 export interface V1CircuitoRefrigerante {
   Volume: number
   'Gas Refrigerante': string
@@ -46,12 +61,18 @@ export interface V1CircuitoRefrigerante {
   Temperature: V1Temperature
 }
 
+/**
+ * Descrive il circuito dell'aria compressa dell'essiccatore.
+ */
 export interface V1CircuitoAriaCompressa {
   Volume: number
   'Pressione Nominale': number
   Temperature: V1Temperature
 }
 
+/**
+ * Dati della targa tecnica dell'essiccatore.
+ */
 export interface V1TargaEssiccatore {
   Fabbricante: string
   Modello: string
@@ -98,6 +119,9 @@ export enum V1LogikController {
 
 // ─── Singoli dispositivi ─────────────────────────────────────────────────────
 
+/**
+ * Configurazione di un compressore collegato al sistema.
+ */
 export interface V1Compressore {
   Enabled: boolean
   Controller: V1CompressoreController
@@ -107,6 +131,9 @@ export interface V1Compressore {
   Targa: V1TargaCompressore
 }
 
+/**
+ * Configurazione di un essiccatore collegato al sistema.
+ */
 export interface V1Essiccatore {
   Name: string
   Enabled: boolean
@@ -114,22 +141,34 @@ export interface V1Essiccatore {
   Targa: V1TargaEssiccatore
 }
 
+/**
+ * Configurazione di una fascia scaldante del sistema.
+ */
 export interface V1FasciaScaldante {
   Name: string
   Enabled: boolean
 }
 
+/**
+ * Configurazione del modulo Logik.
+ */
 export interface V1Logik {
   Name: string
   Enabled: boolean
   Controller: V1LogikController
 }
 
+/**
+ * Configurazione del flussometro.
+ */
 export interface V1Flussometro {
   Name: string
   Enabled: boolean
 }
 
+/**
+ * Configurazione del contatore.
+ */
 export interface V1Contatore {
   Name: string
   Enabled: boolean
@@ -137,6 +176,9 @@ export interface V1Contatore {
 
 // ─── Contenitore dispositivi ─────────────────────────────────────────────────
 
+/**
+ * Contenitore di tutti i dispositivi disponibili nella configurazione AirEdge v1.
+ */
 export interface V1Devices {
   Compressori: {
     C1: V1Compressore
@@ -159,6 +201,9 @@ export interface V1Devices {
 
 // ─── Configurazione principale ────────────────────────────────────────────────
 
+/**
+ * Feature supportate dalla versione del firmware del dispositivo.
+ */
 export interface V1VersionFeatures {
   ErrorGlobalTopic: boolean
   ElgiN3Support: boolean
@@ -167,6 +212,9 @@ export interface V1VersionFeatures {
   AlarmsOutput: boolean
 }
 
+/**
+ * Configurazione completa del dispositivo AirEdge v1.
+ */
 export interface V1Configuration {
   Id: string
   Name: string

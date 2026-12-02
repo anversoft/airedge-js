@@ -148,7 +148,7 @@ describe('AirEdgeMqttClient', () => {
       expect(client.reconnectAttempts).toBe(1)
     })
 
-    it('dovrebbe emettere ReconnectFailed e chiamare end(true) al raggiungimento del limite', async () => {
+    it('dovrebbe emettere ReconnectFailed e chiamare endAsync(true) al raggiungimento del limite', async () => {
       const client = new AirEdgeMqttClient(brokerUrl, {
         reconnectRetryCount: 3,
       })
@@ -156,12 +156,12 @@ describe('AirEdgeMqttClient', () => {
       const states: MqttClientState[] = []
       client.onStateChange(s => states.push(s))
 
-      eventHandlers['reconnect']()
-      eventHandlers['reconnect']()
-      eventHandlers['reconnect']()
+      await eventHandlers['reconnect']()
+      await eventHandlers['reconnect']()
+      await eventHandlers['reconnect']()
 
       expect(states).toContain(MqttClientState.ReconnectFailed)
-      expect(mockClient.end).toHaveBeenCalledWith(true)
+      expect(mockClient.endAsync).toHaveBeenCalledWith(true)
     })
 
     it('dovrebbe resettare il contatore e emettere Connected su reconnect riuscito', async () => {

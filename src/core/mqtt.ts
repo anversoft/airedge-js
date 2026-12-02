@@ -1,16 +1,25 @@
 import mqtt, { type ISubscriptionGrant, type OnMessageCallback } from 'mqtt'
 import { AirEdgeMqttConnectionError } from '../errors'
+import { Logger } from './logger'
 
 export enum MqttClientState {
+  /** Connessione al broker in corso. */
   Connecting = 'connecting',
+  /** Client connesso al broker. */
   Connected = 'connected',
+  /** Nuovo tentativo di connessione in corso. */
   Reconnecting = 'reconnecting',
+  /** Disconnessione richiesta e in corso. */
   Disconnecting = 'disconnecting',
+  /** Client disconnesso dal broker. */
   Disconnected = 'disconnected',
+  /** Numero massimo di tentativi di riconnessione raggiunto. */
   ReconnectFailed = 'reconnect_failed',
 }
 
+/** Opzioni MQTT del client AirEdge, incluse le impostazioni di riconnessione. */
 export interface AirEdgeMqttClientOptions extends mqtt.IClientOptions {
+  /** Numero massimo di tentativi di riconnessione automatica. */
   reconnectRetryCount?: number
 }
 
@@ -26,6 +35,7 @@ export class AirEdgeMqttClient {
   private _stateCallback?: (state: MqttClientState) => void
   /** Numero massimo di tentativi di riconnessione, calcolato una volta sola. */
   private _maxRetries = 5
+  private _logger = Logger.getLogger('AirEdgeMqttClient')
 
   /** `true` se il client è attualmente connesso al broker. */
   public get isConnected(): boolean {
@@ -60,6 +70,13 @@ export class AirEdgeMqttClient {
     return this._manualDisconnect
   }
 
+  /**
+   * Crea un client MQTT con credenziali separate o con un oggetto di opzioni completo.
+   * @param brokerUrl URL del broker MQTT.
+   * @param optionsOrUsername Opzioni MQTT oppure nome utente.
+   * @param password Password MQTT quando viene usata la firma con credenziali separate.
+   * @param clientId Identificativo del client quando viene usata la firma con credenziali separate.
+   */
   constructor(brokerUrl: string, username?: string, password?: string, clientId?: string)
   constructor(brokerUrl: string, options?: AirEdgeMqttClientOptions)
   constructor(
@@ -75,6 +92,7 @@ export class AirEdgeMqttClient {
         password,
         clientId,
         connectTimeout: 10000,
+        reconnectPeriod: 1000,
         reconnectRetryCount: 5,
       }
     } else {
@@ -84,6 +102,7 @@ export class AirEdgeMqttClient {
   }
 
   private _emitState(state: MqttClientState): void {
+    this._logger.info(`MQTT client state changed from ${this._state} to ${state}`)
     this._state = state
     this._stateCallback?.(state)
   }
@@ -113,7 +132,7 @@ export class AirEdgeMqttClient {
 
     this._emitState(MqttClientState.Connected)
 
-    this._client.on('reconnect', () => {
+    this._client.on('reconnect', async () => {
       if (this._manualDisconnect) return
 
       this._reconnectAttempts++
@@ -121,7 +140,7 @@ export class AirEdgeMqttClient {
 
       if (this._reconnectAttempts >= this._maxRetries) {
         this._emitState(MqttClientState.ReconnectFailed)
-        this._client?.end(true)
+        await this._client?.endAsync(true)
       }
     })
 
@@ -153,7 +172,7 @@ export class AirEdgeMqttClient {
    * Imposta {@link manualDisconnect} a `true` per sopprimere la logica di riconnessione.
    */
   async disconnect(): Promise<void> {
-    if (this._client && this._client.connected) {
+    if (this._client) {
       this._manualDisconnect = true
       this._emitState(MqttClientState.Disconnecting)
       await this._client.endAsync()

@@ -110,10 +110,144 @@ gh secret set ACTIONS_BRANCH_PROTECTION_BYPASS --body "your-pat-token-here"
 | `pnpm test` | Run tests |
 | `pnpm test:watch` | Watch mode testing |
 | `pnpm test:coverage` | Generate coverage report |
+| `pnpm run emulate:centralina` | Run the MQTT centralina emulator |
+| `pnpm run test:centralina` | Interactively test centralina topics from the CLI |
 | `pnpm lint` | Check linting and formatting |
 | `pnpm lint:fix` | Fix linting and formatting issues |
 | `pnpm typecheck` | TypeScript type checking |
 | `pnpm release` | Create release (CI only) |
+
+## Emulatore centralina MQTT
+
+Per eseguire test operativi senza Node-RED, avviare prima un broker MQTT e poi
+l'emulatore:
+
+```powershell
+$env:AIREDGE_MQTT_URL = "mqtt://127.0.0.1:1883"
+$env:AIREDGE_DEVICE_ID = "device-1"
+$env:AIREDGE_MQTT_CLIENT_ID = "centralina-v1-emulatore"
+pnpm run emulate:centralina
+```
+
+Il client della libreria deve collegarsi allo stesso broker con
+`deviceId: "device-1"` e un proprio `mqttClientId`. L'emulatore risponde alle
+richieste di configurazione, dati e scadenze sui topic previsti dal protocollo
+AirEdge v1; invia dati PLC fittizi per compressori, essiccatori, pressostati,
+flussometro, contatore e Logik, e conferma anche le modifiche di configurazione.
+Con un broker raggiunto tramite indirizzo IP usa i topic locali senza prefisso,
+mentre con un hostname usa il prefisso `deviceId/`, come fa la libreria.
+
+Variabili facoltative: `AIREDGE_MQTT_USERNAME`,
+`AIREDGE_MQTT_PASSWORD`, `AIREDGE_CONFIG_JSON`, `AIREDGE_DATA_JSON` e
+`AIREDGE_SCHEDULERS_JSON` (payload JSON; le scadenze devono essere un array).
+`AIREDGE_DATA_JSON` sostituisce i dati PLC fittizi predefiniti.
+
+### Tester CLI
+
+Con l'emulatore e il broker MQTT in esecuzione, avviare il client da terminale:
+
+```powershell
+$env:AIREDGE_MQTT_URL = "mqtt://127.0.0.1:1883"
+$env:AIREDGE_DEVICE_ID = "device-1"
+pnpm run test:centralina
+```
+
+Il prompt consente di richiedere individualmente `configuration`, `data` e
+`schedulers`, oppure inviare una configurazione con
+`set-config <file.json>`. `exit` chiude il client. Per una singola richiesta
+senza prompt interattivo, usare `pnpm run test:centralina -- --request data`
+(sono disponibili anche `configuration` e `schedulers`). Per l'elenco delle
+opzioni: `pnpm run test:centralina -- --help`.
+
+Il client CLI usa `AIREDGE_TEST_CLIENT_ID` (default `centralina-v1-cli`),
+separato dall'ID dell'emulatore. Timeout e credenziali si configurano con
+`AIREDGE_CLI_TIMEOUT_MS`, `AIREDGE_MQTT_USERNAME` e `AIREDGE_MQTT_PASSWORD`.
+
+### Richieste manuali con AirEdge v1
+
+`connect()` continua a recuperare la configurazione e ad avviare il polling dei
+dati per impostazione predefinita. Per collegarsi senza polling automatico,
+passare `startDataPolling: false`; i dati possono poi essere richiesti una
+singola volta con `getDeviceData()`. Configurazione e scadenze possono essere
+richieste singolarmente con `getDeviceConfiguration()` e `getScheduler()`.
+
+```ts
+await client.connect({ startDataPolling: false });
+const data = await client.getDeviceData();
+const schedulers = await client.getScheduler();
+```
+
+Il polling può essere avviato manualmente in seguito con `startDataPolling()`.
+
+### Download di file e cartelle FTP
+
+`AirEdgeFTPClient` permette di elencare una directory remota e scaricare file
+su disco oppure direttamente su uno stream `Writable`. Per raccogliere un file
+in memoria, ad esempio:
+
+```ts
+import { AirEdgeFTPClient } from "airedge-js";
+import { Writable } from "node:stream";
+
+const ftp = new AirEdgeFTPClient({
+  host: "ftp.example.com",
+  user: "username",
+  password: "password",
+});
+
+await ftp.connect();
+const chunks: Buffer[] = [];
+const memoryStream = new Writable({
+  write(chunk, _encoding, callback) {
+    chunks.push(Buffer.from(chunk));
+    callback();
+  },
+});
+await ftp.downloadFile("Logs/data.txt", memoryStream);
+const fileContent = Buffer.concat(chunks);
+
+await ftp.downloadDirectory(
+  "AirEdge/Sistemi/device-1/Logs",
+  "./Logs",
+);
+ftp.disconnect();
+```
+
+`downloadDirectory()` usa il metodo `downloadToDir()` di `basic-ftp` per
+scaricare file e sottocartelle mantenendo la struttura. In alternativa, passare
+`ftpOptions` della configurazione come argomento al
+costruttore, oppure usare `ftpHost`, `ftpUsername` e `ftpPassword` per comporre
+le opzioni di connessione. I percorsi remoti vanno scelti in base alla
+configurazione del server: il flow Node-RED genera directory per i log sotto
+`AirEdge/Sistemi/{Id}/Logs` e `AirEdge/Sistemi/{Id}/Allarmi/...`, ma il nodo FTP
+del flow carica i log e non implementa il download. Il nodo MQTT `ReadFile`
+legge invece file da `CustomFiles/` sul filesystem locale di Node-RED, non dal
+server FTP.
+
+### FTP con AirEdge v1
+
+`AirEdgeV1` apre la connessione FTP al primo uso, senza richiedere una
+connessione MQTT. Se non si passano `ftpOptions`, usa la porta `2121` del flow
+Node-RED; `ftpPort` permette di sostituirla. `getAlarmData()` e `getLogData()` leggono e interpretano i
+record JSON direttamente in memoria; l'indice predefinito `0` seleziona il file
+più recente (`data0.txt`). È possibile specificare un altro indice per i file
+precedenti:
+
+```ts
+const alarm = await client.getAlarmData("C1 XS");
+const previousAlarm = await client.getAlarmData("C1 XS", 1);
+const latestLog = await client.getLogData();
+
+await client.downloadAlarms("./download/Allarmi");
+await client.downloadLogs("./download/Logs");
+client.disconnectFTP();
+```
+
+Le directory remote utilizzate sono
+`./AirEdge/Sistemi/{deviceId}/Allarmi/{nome-dispositivo}/data{indice}.txt` e
+`./AirEdge/Sistemi/{deviceId}/Logs/data{indice}.txt`. Per altri file o stream è
+disponibile `downloadFTPFile(remotePath, destination)`; per una directory FTP
+generica, `downloadFTPDirectory(remoteDirectory, localDirectory)`.
 
 ## Renovate
 

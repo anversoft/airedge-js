@@ -1,6 +1,10 @@
 import type ftp from 'basic-ftp'
 import type mqtt from 'mqtt'
 
+export enum AirEdgeVersion {
+  V1 = 0,
+}
+
 /**
  * Configurazione di connessione per un dispositivo AirEdge v1.
  */

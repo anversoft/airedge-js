@@ -161,7 +161,10 @@ describe('AirEdgeV1', () => {
         'test-client/DataPLC',
         expect.any(Function)
       )
-      expect(mockMqttClient.publish).toHaveBeenCalledWith('device-1/RetriveData', '')
+      expect(mockMqttClient.publish).toHaveBeenCalledWith(
+        'device-1/RetriveData',
+        mockMqttClient.client.options.clientId
+      )
       expect(client.deviceData).toEqual({ pressure: 12 })
       expect(onData).toHaveBeenCalledWith({ pressure: 12 })
 
@@ -201,12 +204,34 @@ describe('AirEdgeV1', () => {
       await vi.advanceTimersByTimeAsync(100)
 
       await result
-      expect(mockMqttClient.publish).toHaveBeenCalledWith('device-1/RetriveData', '')
+      expect(mockMqttClient.publish).toHaveBeenCalledWith(
+        'device-1/RetriveData',
+        mockMqttClient.client.options.clientId
+      )
       expect(mockMqttClient.unsubscribe).toHaveBeenCalledWith('test-client/DataPLC')
     })
   })
 
   describe('integrazione FTP', () => {
+    it('chiude le connessioni MQTT e FTP e arresta il polling', async () => {
+      const client = new AirEdgeV1({
+        ...configuration,
+        dataPollingInterval: 1000,
+      })
+      // @ts-expect-error accesso al client MQTT mockato per predisporre il test
+      client._mqttClient = mockMqttClient
+
+      await client.startDataPolling()
+      await client.getLogData()
+      await client.disconnect()
+
+      expect(mockMqttClient.disconnect).toHaveBeenCalledOnce()
+      expect(mockFtpClient.disconnect).toHaveBeenCalledOnce()
+
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(mockMqttClient.publish).toHaveBeenCalledOnce()
+    })
+
     it("scarica e interpreta l'allarme più recente nella cartella del dispositivo", async () => {
       const client = new AirEdgeV1(configuration)
 

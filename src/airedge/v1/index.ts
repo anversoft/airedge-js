@@ -160,12 +160,15 @@ export class AirEdgeV1 {
 
     const responseTopic = buildV1SubscribeTopic(mqtt_topics.receive_data, this._getClientId)
 
+    this._logger.info('Subscribing to device data topic: %s', responseTopic)
+
     await this._mqttClient!.subscribe(responseTopic, (_, message) => {
       let data: unknown
       try {
         data = JSON.parse(message.toString())
       } catch {
         // payload non valido — ignorato
+        this._logger.warn('Received invalid JSON data from device %s', this.configuration.deviceId)
         return
       }
 
@@ -183,6 +186,9 @@ export class AirEdgeV1 {
     if (!this._dataSubscriptionActive) return
 
     const responseTopic = buildV1SubscribeTopic(mqtt_topics.receive_data, this._getClientId)
+
+    this._logger.info('Unsubscribing from device data topic: %s', responseTopic)
+
     await this._mqttClient?.unsubscribe(responseTopic)
     this._dataSubscriptionActive = false
   }
@@ -209,7 +215,7 @@ export class AirEdgeV1 {
 
     const poll = async () => {
       try {
-        await this._mqttClient!.publish(requestTopic, '')
+        await this._mqttClient!.publish(requestTopic, this._getClientId)
       } catch {
         // errore di publish silenzioso (es. disconnessione in corso)
       }
@@ -276,7 +282,7 @@ export class AirEdgeV1 {
           MAX_ATTEMPTS,
           requestTopic
         )
-        await this._mqttClient!.publish(requestTopic, '')
+        await this._mqttClient!.publish(requestTopic, this._getClientId)
 
         const timeout = Symbol('timeout')
         let timeoutId: ReturnType<typeof setTimeout> | undefined
@@ -367,6 +373,19 @@ export class AirEdgeV1 {
   }
 
   /**
+   * Ferma il polling e chiude le connessioni MQTT e FTP.
+   */
+  async disconnect(): Promise<void> {
+    if (this._dataPollingTimer !== undefined) {
+      clearInterval(this._dataPollingTimer)
+      this._dataPollingTimer = undefined
+    }
+    this._dataSubscriptionActive = false
+    this.disconnectFTP()
+    await this._mqttClient?.disconnect()
+  }
+
+  /**
    * Chiude la connessione FTP aperta da questo client.
    */
   disconnectFTP(): void {
@@ -425,7 +444,9 @@ export class AirEdgeV1 {
     try {
       payload = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     } catch (error) {
-      throw new AirEdgeError(`Invalid JSON in FTP file ${remotePath}`, { cause: error })
+      throw new AirEdgeError(`Invalid JSON in FTP file ${remotePath}`, {
+        cause: error,
+      })
     }
     if (!isExpectedRecord(payload)) {
       throw new AirEdgeError(`Unexpected data format in FTP file ${remotePath}`)
@@ -585,7 +606,7 @@ export class AirEdgeV1 {
         requestTopic
       )
 
-      await this._mqttClient!.publish(requestTopic, this._mqttClient?.client?.options.clientId)
+      await this._mqttClient!.publish(requestTopic, this._getClientId)
 
       const result = await Promise.race([
         configReceived,
@@ -650,7 +671,7 @@ export class AirEdgeV1 {
         MAX_ATTEMPTS,
         requestTopic
       )
-      await this._mqttClient!.publish(requestTopic, this._mqttClient?.client?.options.clientId)
+      await this._mqttClient!.publish(requestTopic, this._getClientId)
 
       const result = await Promise.race([
         schedulersReceived,

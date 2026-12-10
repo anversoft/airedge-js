@@ -30,6 +30,10 @@ export function isLocalHost(host: string): boolean {
   // rimuovi porta e path (es. "192.168.1.1:1883/path")
   const hostname = withoutProtocol.split(/[:,/?#]/)[0]
 
+  if (hostname!.startsWith('localhost')) {
+    return true
+  }
+
   // IPv4
   const isIPv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname!)
 
